@@ -28,8 +28,8 @@ export class Etagere {
   bouge(ombres) { if (ombres) this.r.shadowMap.needsUpdate = true; if (!this.prevu) { this.prevu = true; requestAnimationFrame(this.boucle); } }
   boucle(t) {
     this.prevu = false; const dt = Math.min(0.05, (t - (this.t0 || t)) / 1000 || 0.016); const reel = this.t0 ? t - this.t0 : 0; this.t0 = t; let vif = false; if (reel > 0 && reel < 200) this.mesure(reel);
-    for (const w of this.tweens) { w.t = (w.t || 0) + dt * 1000 * (this.presse ? 2.6 : 1); const k = borne(w.t / w.ms, 0, 1); w.f(w.e(k), k); if (k >= 1) { this.tweens.delete(w); w.ok(); } vif = true; if (k >= 1 || (this.pair = !this.pair)) this.r.shadowMap.needsUpdate = true; }
-    for (const q of this.ressorts) { q.v += (q.k * (q.a - q.x) - q.c * q.v) * dt; q.x += q.v * dt; if (Math.abs(q.a - q.x) < q.eps && Math.abs(q.v) < q.eps * 8) { q.x = q.a; q.v = 0; this.ressorts.delete(q); } q.f(q.x); vif = true; if (this.pair = !this.pair) this.r.shadowMap.needsUpdate = true; }
+    for (const w of this.tweens) { w.t = (w.t || 0) + dt * 1000 * (this.presse ? 2.6 : 1); const k = borne(w.t / w.ms, 0, 1); w.f(w.e(k), k); if (k >= 1) { this.tweens.delete(w); w.ok(); } vif = true; this.r.shadowMap.needsUpdate = true; }
+    for (const q of this.ressorts) { q.v += (q.k * (q.a - q.x) - q.c * q.v) * dt; q.x += q.v * dt; if (Math.abs(q.a - q.x) < q.eps && Math.abs(q.v) < q.eps * 8) { q.x = q.a; q.v = 0; this.ressorts.delete(q); } q.f(q.x); vif = true; this.r.shadowMap.needsUpdate = true; }
     if (this.etat === 'rayon' && !this.doigt && Math.abs(this.vy) > 0.4) { this.y += this.vy * dt; this.vy *= Math.exp(-dt * 2.7); vif = true; }
     if (this.etat === 'rayon' && !this.doigt) { const b = borne(this.y, this.yBas, this.yHaut); if (Math.abs(b - this.y) > 0.02) { this.y = mix(this.y, b, 1 - Math.exp(-dt * 9)); this.vy *= 0.7; vif = true; } }
     // la vue s'incline un peu dans le sens du défilement : c'est ce qui donne la profondeur
@@ -55,7 +55,7 @@ export class Etagere {
   anime(ms, f, e = doux) { return new Promise(ok => { this.tweens.add({ ms: this.reduit ? 1 : ms, f, e, ok }); this.bouge(); }); }
   cadre() {
     this.cam.position.set(0, this.y + this.incl, this.dist); this.cam.lookAt(0, this.y, 0); if (this.derniereY !== undefined && Math.abs(this.derniereY - this.y) > 8) { this.derniereY = undefined; }
-    if (this.derniereY === undefined) { this.derniereY = this.y; const [a, b, c] = this.theme.direction; this.soleil.position.set(a, this.y + b, c); this.soleil.target.position.set(0, this.y, -6); this.r.shadowMap.needsUpdate = true; }
+    if (this.derniereY === undefined) { this.derniereY = this.y; const [a, b, c] = this.theme.direction, s = this.soleil.shadow, lg = Math.hypot(a, b, c + 6), pas = (s.camera.top - s.camera.bottom) / s.mapSize.y / (Math.hypot(a, c + 6) / lg), y = Math.round(this.y / pas) * pas; this.soleil.position.set(a, y + b, c); this.soleil.target.position.set(0, y, -6); this.r.shadowMap.needsUpdate = true; }
     if (this.mur) { const l = this.lVue * 1.16; this.mur.scale.set(l, l * 1.46, 1); this.mur.position.set(0, this.y + (this.y - this.yHaut) * -0.02, -18); }
     this.fond.place(this.cam, this.y, this.dist); for (const g of this.groupes || []) g.visible = !this.cache && Math.abs(g.position.y + 12 - this.y) < this.hVue / 2 + 22; this.meuble.visible = !this.cache;
   }
@@ -99,7 +99,7 @@ export class Etagere {
     const e = P.enseigne(this.nom || 'Ma bibliothèque', t), le = 25.5, en = new T.Mesh(new T.PlaneGeometry(le, le / 6), new T.MeshBasicMaterial({ map: e, transparent: true, toneMapped: false })); en.position.set(0, HI + 6.8, 0.62); M.add(en);
     // sur tablette, on voit la pièce, floue, de part et d'autre du meuble
     if (C > 1) { const p = this.mur = new T.Mesh(new T.PlaneGeometry(1, 1), this.matMur ??= new T.MeshBasicMaterial({ toneMapped: false, depthWrite: false })), cle = t.cle; p.renderOrder = -5; M.add(p); this.charge.loadAsync(`meubles/${cle}_piece.webp`).then(x => { if (this.theme.cle !== cle) return x.dispose(); x.colorSpace = T.SRGBColorSpace; this.matMur.map?.dispose(); this.matMur.map = x; this.matMur.needsUpdate = true; this.bouge(); }).catch(() => { }); const g = new T.Mesh(new T.PlaneGeometry(9, n * PAS + 22), this.matBord ??= new T.MeshBasicMaterial({ map: P.halo('rgba(0,0,0,1)'), transparent: true, opacity: 0.55, depthWrite: false })); g.scale.x = 9.5; g.position.set(0, -(n - 1) * PAS / 2 + HI / 2, -4); g.renderOrder = -4; M.add(g); } else this.mur = null;
-    this.matOmbre?.dispose(); this.matOmbre = this.degrade();
+    this.matOmbre?.dispose(); this.matOmbre = this.degrade(); this.matJour ??= this.penombre(); this.film ??= { filmT: { value: null }, filmN: { value: 1 } }; this.film.filmT.value = this.matJour.map; this.film.filmN.value = C;
     R.forEach((r, i) => {
       const li = Math.floor(i / C), y = -li * PAS, g = new T.Group(); g.position.set(cx(i % C), y, 0); this.rayons.add(g); this.groupes.push(g);
       const vitrine = r.vedette || r.vide, co = new T.Mesh(this.coque, vitrine ? this.matVitrine : this.matNiche); co.position.y = HI / 2; if ((li + i % C) % 2) co.scale.x = -1; g.add(co);
@@ -127,22 +127,32 @@ export class Etagere {
     const f = this.theme.penombre || 1, n = 128, [c, x] = P.toile(n, n), d = x.createImageData(n, n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const u = i / (n - 1), v = j / (n - 1), b = Math.min(u, 1 - u), haut = 0.42 + 0.58 * lisse(borne(v / 0.36, 0, 1)), cote = 0.6 + 0.4 * lisse(borne(b / 0.13, 0, 1)), sol = 1 - 0.24 * lisse(borne((v - 0.72) / 0.28, 0, 1)), k = haut * cote * sol, q = (j * n + i) * 4; const m = v => 255 * (1 - f + f * v); d.data[q] = m(k); d.data[q + 1] = m(k * (0.9 + 0.05 * k)); d.data[q + 2] = m(k * (0.76 + 0.1 * k)); d.data[q + 3] = 255; } x.putImageData(d, 0, 0);
     return new T.MeshBasicMaterial({ map: P.enTexture(c), transparent: true, depthWrite: false, toneMapped: false, blending: T.MultiplyBlending, premultipliedAlpha: true });
   }
+  // un livre qui sort du rayon quitte la pénombre peu à peu, au lieu de la traverser d'un coup
+  assombri(m) {
+    const f = this.film ??= { filmT: { value: null }, filmN: { value: 1 } }; m.transparent = true;
+    m.onBeforeCompile = q => {
+      Object.assign(q.uniforms, f);
+      q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFilm;').replace('#include <project_vertex>', '#include <project_vertex>\nvFilm = (modelMatrix * vec4(transformed, 1.)).xyz;');
+      q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFilm; uniform sampler2D filmT; uniform float filmN;')
+        .replace('#include <colorspace_fragment>', `{ float x = vFilm.x + filmN * ${(COL / 2).toFixed(3)}, u = (mod(x, ${COL.toFixed(3)}) - ${((COL - NICHE) / 2).toFixed(3)}) / ${NICHE.toFixed(3)}, v = (mod(vFilm.y + .8, ${PAS.toFixed(3)}) - .8) / ${HI.toFixed(3)}; gl_FragColor.rgb *= mix(texture2D(filmT, clamp(vec2(u, v), .004, .996)).rgb, vec3(1.), smoothstep(-.3, 5., vFilm.z)); }\n#include <colorspace_fragment>`);
+    }; m.customProgramCacheKey = () => 'livre'; return m;
+  }
   lueur() { const m = new T.MeshBasicMaterial({ map: P.halo('rgba(255,150,60,1)'), transparent: true, depthWrite: false, toneMapped: false, blending: T.AdditiveBlending, opacity: 0.3 }); return m; }
 
   // ---- un livre : deux plats, un dos arrondi, le bloc de pages
   livre(l) {
     const g = new T.Group(), { w, h, ep: e } = l, cart = 0.16; if (!l.tex) { l.tex = P.tranche(l, e); if (l.dos) this.charge.loadAsync(l.dos).then(t => { P.tranche(l, e, t.image, l.tex); this.bouge(); }).catch(() => { }); }
-    const uni = new T.MeshStandardMaterial({ color: l.fond, roughness: 0.55 }), dos = new T.MeshStandardMaterial({ map: l.tex, roughness: 0.5 }), pages = new T.MeshStandardMaterial({ map: this.cote, roughness: 0.95 });
+    const uni = new T.MeshStandardMaterial({ color: l.fond, roughness: 0.55 }), dos = new T.MeshStandardMaterial({ map: l.tex, roughness: 0.5 }), pages = new T.MeshStandardMaterial({ map: this.cote, roughness: 0.95 }); for (const m of [uni, dos, pages]) this.assombri(m);
     const bloc = new T.Mesh(new T.BoxGeometry(w - 0.45, h - 0.5, e - cart * 2), pages); bloc.position.x = -0.12;
     const arr = new T.Mesh(new T.BoxGeometry(w, h, cart), uni); arr.position.z = -e / 2 + cart / 2;
     const av = new T.Group(); av.position.set(-w / 2, 0, e / 2 - cart / 2); const plat = new T.Mesh(new T.BoxGeometry(w, h, cart), uni); plat.position.x = w / 2; av.add(plat);
     const gt = new T.PlaneGeometry(e, h, 10, 1), p = gt.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / (e / 2); p.setZ(i, 0.34 * (1 - u * u)); } gt.computeVertexNormals(); const tr = new T.Mesh(gt, dos); tr.rotation.y = -Math.PI / 2; tr.position.x = -w / 2;
-    for (const o of [bloc, arr, plat, tr]) o.castShadow = o.receiveShadow = true; g.add(bloc, arr, av, tr); g.userData = { l, w, h, e, av, bloc, tr }; return g;
+    for (const o of [bloc, arr, plat, tr]) o.castShadow = o.receiveShadow = o.userData.ombree = true, o.renderOrder = 4; g.add(bloc, arr, av, tr); g.userData = { l, w, h, e, av, bloc, tr }; return g;
   }
   ajoute(o, g, i, face) { g.add(o); o.userData.rayon = i; o.userData.face = face; this.livres.push(o); if (face) this.habille(o); }
   // les images ne sont chargées qu'au moment où l'on voit la couverture
   habille(o) {
-    const d = o.userData, l = d.l; if (d.habille) return d.habille; const m = new T.MeshStandardMaterial({ color: l.fond, roughness: 0.42 }), p = new T.Mesh(new T.PlaneGeometry(d.w, d.h), m); p.position.set(d.w / 2, 0, 0.085); p.receiveShadow = true; d.av.add(p); d.reflet = reflet(); const rf = new T.Mesh(p.geometry, d.reflet); rf.position.copy(p.position); rf.position.z += 0.02; d.av.add(rf);
+    const d = o.userData, l = d.l; if (d.habille) return d.habille; const m = this.assombri(new T.MeshStandardMaterial({ color: l.fond, roughness: 0.42 })), p = new T.Mesh(new T.PlaneGeometry(d.w, d.h), m); p.position.set(d.w / 2, 0, 0.085); p.receiveShadow = !(this.main === o && this.cache); p.userData.ombree = true; p.renderOrder = 4; d.av.add(p); d.reflet = reflet(); const rf = new T.Mesh(p.geometry, d.reflet); rf.position.copy(p.position); rf.position.z += 0.02; rf.renderOrder = 4.5; d.av.add(rf);
     const pret = t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; m.map = t; m.color.set(0xffffff); m.needsUpdate = true; this.r.initTexture(t); this.bouge(); };
     return d.habille = l.image ? this.charge.loadAsync(l.image).then(async t => { await t.image.decode?.().catch(() => { }); pret(t); }).catch(() => pret(P.enTexture(P.couvertureDessinee(l)))) : Promise.resolve(pret(P.enTexture(P.couvertureDessinee(l))));
   }
@@ -157,7 +167,8 @@ export class Etagere {
   }
   // sous le doigt, le livre s'avance un peu : on sent qu'il est choisi
   effleure(o) { const a = this.vise0; if (a && a.o !== o) { this.vise(a.q, 0); this.vise0 = null; } if (o && !this.vise0 && !o.userData.face) { const u = o.userData; u.z0 ??= o.position.z; u.avance ??= this.ressort(v => { o.position.z = u.z0 + v; }, 0, { k: 260, c: 22, eps: 0.004 }); this.vise0 = { o, q: u.avance }; this.vise(u.avance, 1.5); this.habille(o); } }
-  montrerRayons(oui) { this.cache = !oui; this.r.shadowMap.needsUpdate = true; }
+  // en main, le livre ne reçoit plus d'ombre : la sienne, calculée un instant plus tôt, retombait sur la couverture comme un voile gris
+  montrerRayons(oui) { this.main?.traverse(m => { if (m.userData.ombree) m.receiveShadow = oui; }); this.cache = !oui; this.r.shadowMap.needsUpdate = true; }
   async prendre(o) {
     if (this.etat !== 'rayon') return; this.etat = 'vole'; this.vy = 0; const d = o.userData; this.main = o; this.habille(o); this.ev.etat?.('vole', d.l); navigator.vibrate?.(8);
     if (d.avance) { this.ressorts.delete(d.avance); d.avance.x = d.avance.v = d.avance.a = 0; } this.vise0 = null; if (d.appui) { this.ressorts.delete(d.appui); d.appui.x = d.appui.v = d.appui.a = 0; }
