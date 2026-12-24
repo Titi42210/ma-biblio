@@ -1,5 +1,7 @@
-// Les huit pièces. x : cadrage de départ ; biblio : où se trouve l'étagère ; fen : la fenêtre ; feu : la cheminée.
+// Les dix pièces. x : cadrage de départ ; biblio : où se trouve l'étagère ; fen : la fenêtre ; feu : la cheminée.
 export const AMBIANCES = {
+  reveillon: { nom: 'Réveillon', mot: 'Sapin, velours rouge et feu de bois', x: 0.45, biblio: [0.63, 0.36], feu: [0.25, 0.6, 0.46, 0.73] },
+  flocons: { nom: 'Noël blanc', mot: 'Neige du soir et mille lumières', x: 0.35, biblio: [0.36, 0.4], fen: [0.585, 0.16, 1, 0.69], genre: 'nuit' },
   chalet: { nom: 'Chalet', mot: 'Cheminée, plaids et neige', x: 0.3, biblio: [0.36, 0.34], fen: [0.57, 0.02, 1, 0.56], genre: 'neige', feu: [0, 0.68, 0.13, 0.81] },
   mansarde: { nom: 'Mansarde', mot: 'Guirlandes, coussins et pluie', x: 0.25, biblio: [0.27, 0.5], fen: [0.61, 0.32, 0.89, 0.61], genre: 'pluie' },
   hygge: { nom: 'Hygge', mot: 'Bougies et grosse maille', x: 0.3, biblio: [0.25, 0.35] },
