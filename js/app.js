@@ -7,6 +7,7 @@ import * as A from './ajout.js';
 import { Piece } from './ouverture.js';
 import * as S from './synchro.js';
 import { brancher } from './appareils.js';
+import { suivreRetour } from './retour.js';
 
 const $ = s => document.querySelector(s), ech = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, garder = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
@@ -14,7 +15,8 @@ const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const essai = window.ESSAI ? await (await fetch('donnees.json')).json() : null, M = S.M;
 const nomDe = n => !n || n === 'moi' ? ['Ma bibliothèque', ''] : ['La bibliothèque', (/^[aeiouyhàâéèêëîïôûœ]/i.test(n) ? 'd’' : 'de ') + n], NOM = nomDe(essai ? essai.nom : M.etat.nom);
 const CLE = 'biblio-notes', notes = lire(CLE, {}), feuille = $('#feuille');
-let theme = THEMES[lire('biblio-decor', 'chalet')] || THEMES.chalet, finPret; const chezElle = new Piece(NOM);
+// tant qu'elle n'a rien choisi, décembre s'ouvre sur le réveillon
+let theme = THEMES[lire('biblio-decor', new Date().getMonth() === 11 ? 'reveillon' : 'chalet')] || THEMES.chalet, finPret; const chezElle = new Piece(NOM);
 chezElle.ouvrir(theme.cle, new Promise(r => finPret = r)).then(() => { $('#seuil').hidden = false; });
 
 const mettre = l => { const w = l.format === 'BD' ? 17 : 13.4, h = Math.min(23.4, w * l.ratio * (l.format === 'BD' ? 0.88 : 1)), p = l.pages || 350; return { statut: 'lu', image: l.couv ? `couv/${l.id}.jpg` : null, dos: null, ...l, w, h, ep: Math.max(1.7, Math.min(4.3, 1.15 + p * 0.0041)), pages: p, pagesSures: l.pagesSures ?? p !== 350, ...notes[l.id] }; };
@@ -22,10 +24,11 @@ const deMemoire = () => Object.entries(M.etat.fiches || {}).filter(([, l]) => l?
 await S.pretes; const livres = essai ? [...essai.livres, ...await A.ajoutes()].map(mettre) : deMemoire();
 await Promise.all(['600 20px "Cormorant Garamond"', '500 20px "Cormorant Garamond"', '700 20px "Barlow Condensed"', '500 20px "Barlow Condensed"', '640 20px Fraunces', '600 20px Caveat'].map(f => document.fonts.load(f, 'aé')));
 
-let dedans = false;
+let dedans = false, trajet = Promise.resolve(), recul = null, sousEcran = false, suivre = () => { };
 const noter = (l, n) => { Object.assign(l, n); if (!essai) return S.modifier(Object.fromEntries(Object.entries(n).map(([k, v]) => [`fiches/${l.id}/${k}`, v]))); notes[l.id] = { ...notes[l.id], ...n }; garder(CLE, notes); };
 const bib = window.bib = new Etagere($('#scene'), {
   etat(e, l, cote) {
+    suivre();
     $('#barre').hidden = e !== 'rayon' || !dedans; $('#actions').hidden = e !== 'main' && e !== 'ouvert'; const etroit = innerWidth / innerHeight < 0.95;
     $('#b-tourner').hidden = e !== 'ouvert' || !etroit; $('#b-tourner').textContent = cote === 'fiche' ? 'Mon avis' : 'Le livre'; $('#b-ouvrir').textContent = e === 'main' ? 'Ouvrir' : 'Écrire';
   },
@@ -35,14 +38,17 @@ bib.nom = NOM.join(' ').trim(); bib.poser(livres);
 
 function habiller(t) { theme = t; const u = t.ui, s = document.documentElement.style; for (const [k, v] of Object.entries({ fond: u.fond, encre: u.encre, vif: u.vif, 'sur-vif': u.surVif, papier: u.papier, texte: u.texte, trait: u.trait || '#a8506b' })) s.setProperty('--' + k, v); s.colorScheme = u.mode; return bib.decor(t); }
 await habiller(theme); finPret();
-async function entrer() { if (dedans) return; dedans = true; $('#seuil').hidden = true; await chezElle.approcher(); $('#barre').hidden = false; }
-async function sortir() { dedans = false; $('#barre').hidden = true; await chezElle.reculer(); $('#seuil').hidden = false; }
+async function entrer() { if (dedans) return trajet; dedans = true; suivre(); $('#seuil').hidden = true; await (trajet = chezElle.approcher()); $('#barre').hidden = false; }
+async function sortir() { if (!dedans) return; await trajet; dedans = false; suivre(); $('#barre').hidden = true; await (trajet = chezElle.reculer()); $('#seuil').hidden = false; }
 $('#s-entrer').onclick = entrer; $('#b-piece').onclick = sortir;
 
-const montrer = html => { feuille.innerHTML = html; if (!feuille.open) feuille.showModal(); feuille.scrollTop = 0; };
+// recul : ce que fait la flèche retour dans ce panneau, si ce n'est pas simplement le fermer
+const montrer = (html, r = null, sous = false) => { recul = r; sousEcran = sous; feuille.innerHTML = html; if (!feuille.open) feuille.showModal(); feuille.scrollTop = 0; suivre(); };
+const reculer = () => recul ? recul() : feuille.close();
+feuille.addEventListener('cancel', e => { if (e.target !== feuille) return; e.preventDefault(); reculer(); });
 let appui = null; feuille.addEventListener('pointerdown', e => { appui = e.target; });
 feuille.addEventListener('click', e => { if (e.target === feuille && appui === feuille) feuille.close(); appui = null; });
-feuille.addEventListener('close', () => { if (bib.aTailler) setTimeout(() => bib.taille(), 350); });
+feuille.addEventListener('close', () => { suivre(); if (bib.aTailler) setTimeout(() => bib.taille(), 350); });
 $('#b-reposer').onclick = () => bib.reposer();
 $('#b-ouvrir').onclick = () => bib.etat === 'main' ? bib.ouvrir() : ecrire(bib.main.userData.l);
 $('#b-tourner').onclick = () => bib.montrer(bib.main.userData.cote === 'fiche' ? 'page' : 'fiche');
@@ -50,7 +56,8 @@ $('#b-tourner').onclick = () => bib.montrer(bib.main.userData.cote === 'fiche' ?
 function ecrire(l) {
   montrer(`<h2>${ech(l.titre)}</h2><form><label>Ce que j’en ai pensé<textarea name="avis" rows="4">${ech(l.avis)}</textarea></label><label>Une phrase à garder<input name="citation" value="${ech(l.citation)}"></label>
   <div class="deux"><label>Ce livre est<select name="statut">${[['envie', 'à lire'], ['cours', 'en cours'], ['lu', 'lu']].map(([v, t]) => `<option value="${v}"${l.statut === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Fini en<input type="month" name="lu" value="${ech(l.lu)}"></label></div><label>Genre<select name="genre">${[...new Set([l.genre || 'À classer', ...A.GENRES])].map(g => `<option>${ech(g)}</option>`).join('')}</select></label>
-  <div class="pied">${essai ? '' : '<button type="button" id="oter">Retirer</button>'}<button type="button" id="annuler">Annuler</button><button class="vif">Garder</button></div></form>`);
+  <div class="pied">${essai ? '' : '<button type="button" id="oter">Retirer</button>'}<button type="button" id="annuler">Annuler</button><button class="vif">Garder</button></div></form>`, () => { const f = feuille.querySelector('form'); new URLSearchParams(new FormData(f)).toString() === depart ? feuille.close() : f.requestSubmit(); }); // la flèche retour garde ce qu'elle vient d'écrire
+  const depart = new URLSearchParams(new FormData(feuille.querySelector('form'))).toString();
   $('#annuler').onclick = () => feuille.close(); let sur = false; if (!essai) $('#oter').onclick = async e => { if (!sur) { sur = true; e.target.textContent = 'Retirer ce livre ?'; return; } feuille.close(); await bib.reposer(); S.oter(l.id); };
   feuille.querySelector('form').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), range = f.statut !== l.statut || f.lu !== l.lu; noter(l, f); feuille.close(); bib.repeindre(); if (range) bib.aRefaire = true; };
 }
@@ -80,7 +87,7 @@ function fiche(l) {
   const mois = new Date().toLocaleDateString('sv').slice(0, 7), g = A.deviner(`${l.titre} ${l.resume || ''}`); let photo = null;
   montrer(`<h2>${l.ark ? ech(l.titre) : 'Ajouter à la main'}</h2><form><div class="haut"><label class="photo"><i>${l.couverture ? `<img src="${ech(l.couverture)}" alt="" onerror="this.remove()">` : ''}</i><span>${l.couverture ? 'Changer la photo' : 'Photo de la couverture'}</span><input type="file" accept="image/*" name="photo"></label><div>${l.ark ? `<p>${ech(l.auteur)}</p><p class="note">${ech([l.editeur, l.annee, l.pages ? l.pages + ' pages' : ''].filter(Boolean).join(', '))}</p>` : `<label>Titre<input name="titre" required value="${ech(l.titre)}"></label><label>Autrice ou auteur<input name="auteur"></label>`}</div></div>
   <fieldset class="choix"><legend>Ce livre est</legend>${[['envie', 'À lire'], ['cours', 'En cours'], ['lu', 'Lu']].map(([v, t], i) => `<label><input type="radio" name="statut" value="${v}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</fieldset>
-  <div class="deux"><label>Genre<select name="genre">${A.GENRES.map(x => `<option${x === g ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label id="f-mois" hidden>Fini en<input type="month" name="lu" value="${mois}"></label></div><div class="pied"><button type="button" id="annuler">Retour</button><button class="vif">Ranger sur l’étagère</button></div></form>`);
+  <div class="deux"><label>Genre<select name="genre">${A.GENRES.map(x => `<option${x === g ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label id="f-mois" hidden>Fini en<input type="month" name="lu" value="${mois}"></label></div><div class="pied"><button type="button" id="annuler">Retour</button><button class="vif">Ranger sur l’étagère</button></div></form>`, ajouter, true);
   const f = feuille.querySelector('form'); $('#annuler').onclick = ajouter; f.onchange = e => { $('#f-mois').hidden = f.statut.value !== 'lu'; if (e.target.name === 'photo' && e.target.files[0]) { photo = e.target.files[0]; f.querySelector('.photo i').innerHTML = `<img src="${URL.createObjectURL(photo)}" alt="">`; } };
   f.onsubmit = async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f)), teintes = ['#8a3b52', '#35546e', '#6a5a8c', '#a8552f', '#2f6358'], n = { id: 'a' + Date.now().toString(36), titre: d.titre ?? l.titre, auteur: d.auteur ?? l.auteur, tome: l.tome || '', pages: l.pages || 0, pagesSures: !!l.pages, editeur: l.editeur || '', annee: l.annee || '', resume: l.resume || '', format: '', genre: d.genre, statut: d.statut, lu: d.statut === 'lu' ? d.lu : '', couv: 0, ratio: 1.52, fond: teintes[livres.length % 5], accent: '#f0d9a8', image: null, dos: null };
@@ -104,6 +111,10 @@ $('#s-stats').onclick = $('#b-stats').onclick = () => {
 };
 feuille.addEventListener('close', () => { feuille.onclick = null; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !feuille.open) bib.reposer(); });
+suivre = suivreRetour({
+  niveau: () => (feuille.open ? 1 + sousEcran : 0) + (bib.main ? 1 : 0) + (dedans ? 1 : 0),
+  async descendre() { if (feuille.open) return reculer(); if (bib.main) { while (bib.etat === 'vole') await new Promise(r => setTimeout(r, 40)); return bib.reposer(); } return sortir(); }
+});
 document.documentElement.dataset.pret = 1;
 // dans la pièce : glisser pour regarder autour de soi, toucher pour s'approcher
 { const o = $('#ouverture'); let p = null; o.addEventListener('pointerdown', e => { p = { x: e.clientX, d: chezElle.t.x, n: 0 }; }); o.addEventListener('pointermove', e => { if (!p || $('#seuil').hidden) return; const dx = e.clientX - p.x, v = chezElle.t.vue(); p.n = Math.max(p.n, Math.abs(dx)); chezElle.t.x = Math.max(0, Math.min(1, p.d - dx / innerWidth * v[2] / Math.max(0.05, 1 - v[2]))); }); o.addEventListener('pointerup', () => { if (p && p.n < 9 && !$('#seuil').hidden) entrer(); p = null; }); o.addEventListener('pointercancel', () => p = null); }
