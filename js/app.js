@@ -57,13 +57,23 @@ function ecrire(l) {
 // ---- ajouter un livre
 let trouves = [];
 function ajouter() {
-  montrer(`<h2>Ajouter un livre</h2><div class="modes"><button id="a-scan" class="vif"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M12 8v8M16 8v8"/></svg>Scanner</button><button id="a-main">À la main</button></div><div id="a-video" hidden><video playsinline muted></video><p class="note">Vise le code-barres au dos du livre.</p></div>
+  montrer(`<h2>Ajouter un livre</h2><div class="modes"><button id="a-scan" class="vif"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M12 8v8M16 8v8"/></svg>Scanner</button><button id="a-main">À la main</button></div><div id="a-video" hidden><div class="viseur"><video playsinline muted></video><i></i></div><div class="reglages" id="a-reglages"></div><p class="note" id="a-aide" role="status"></p><label class="fichier">Prendre plutôt une photo du code<input type="file" id="a-photo" accept="image/*" capture="environment"></label></div>
   <form id="a-form" role="search"><label>Titre, autrice ou ISBN<input id="a-q" type="search" enterkeyhint="search" autocomplete="off"></label></form><p id="a-etat" class="note" role="status"></p><ul class="liste"></ul>`);
   const etat = t => $('#a-etat').textContent = t, video = $('#a-video');
   const lancer = async q => { if (q.trim().length < 2) return; etat('Je cherche…'); feuille.querySelector('ul').innerHTML = ''; try { trouves = await A.chercher(q); if (!$('#a-etat')) return; etat(trouves.length ? `${trouves.length} édition${trouves.length > 1 ? 's' : ''}. Choisis ta couverture.` : 'Je ne trouve pas ce livre. Essaie avec moins de mots, ou ajoute-le à la main.'); feuille.querySelector('ul').innerHTML = trouves.map((l, i) => `<li><button data-i="${i}"><i class="g" style="--c:#8a6a5a"><img src="${ech(l.couverture)}" alt="" loading="lazy" onerror="this.remove()"></i><span><b>${ech(l.titre)}${l.tome ? ' ' + ech(l.tome) : ''}</b><small>${ech([l.auteur, l.editeur, l.annee].filter(Boolean).join(' · '))}</small></span></button></li>`).join(''); } catch { etat('La recherche ne répond pas. Vérifie ta connexion, ou ajoute le livre à la main.'); } };
   $('#a-form').onsubmit = e => { e.preventDefault(); $('#a-q').blur(); lancer($('#a-q').value); };
   $('#a-main').onclick = () => { A.arreter(); fiche({ titre: $('#a-q').value, auteur: '' }); };
-  $('#a-scan').onclick = async () => { video.hidden = false; try { await A.scanner(video.querySelector('video'), c => { video.hidden = true; $('#a-q').value = c; navigator.vibrate?.(50); lancer(c); }); } catch { video.hidden = true; etat('La caméra ne s’ouvre pas ici. Tape le numéro sous le code-barres.'); } };
+  const lu = c => { clearTimeout(attente); A.arreter(); video.hidden = true; $('#a-q').value = c; navigator.vibrate?.(50); lancer(c); }, aide = t => { const e = $('#a-aide'); if (e) e.textContent = t; }; let attente = 0;
+  $('#a-scan').onclick = async () => {
+    video.hidden = false; etat(''); aide('Tiens le livre à 20 cm environ, le code dans le cadre.'); clearTimeout(attente);
+    try {
+      const v = video.querySelector('video'), s = await A.scanner(v, lu, () => aide('Ce code n’est pas celui d’un livre. Vise celui qui commence par 978 ou 979.')); if (!s || !$('#a-reglages')) return;
+      const zs = s.zooms, regl = $('#a-reglages'); regl.innerHTML = (zs.length > 1 ? zs.map(z => `<button type="button" data-z="${z}" aria-pressed="${z === 2}">Zoom ${z}</button>`).join('') : '') + (s.lampe ? '<button type="button" id="a-lampe" aria-pressed="false">Lumière</button>' : '');
+      regl.onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { s.zoom(+b.dataset.z); regl.querySelectorAll('[data-z]').forEach(x => x.setAttribute('aria-pressed', x === b)); } else { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); s.lampe(on); } };
+      v.onclick = () => { s.viser(); aide('Je refais la mise au point…'); }; attente = setTimeout(() => aide('Encore flou ? Éloigne un peu le livre, touche l’image, ou prends une photo du code.'), 7000);
+    } catch { $('#a-reglages')?.replaceChildren(); if ($('#a-aide')) aide('La caméra ne s’ouvre pas ici. Prends une photo du code, ou tape son numéro plus bas.'); }
+  };
+  $('#a-photo').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; clearTimeout(attente); aide('Je lis la photo…'); let c = null; try { c = await A.lirePhoto(f); } catch { } if (!$('#a-aide')) return; if (c) lu(c); else aide('Je ne lis pas le code sur cette photo. Reprends-la bien nette, ou tape le numéro plus bas.'); };
   feuille.querySelector('ul').onclick = e => { const b = e.target.closest('[data-i]'); if (b) fiche(trouves[b.dataset.i]); };
 }
 function fiche(l) {
