@@ -1,0 +1,110 @@
+import { Etagere } from './etagere.js';
+import { THEMES } from './themes.js';
+import { enMois } from './textures.js';
+import { AMBIANCES } from './ambiances.js';
+import { lectures } from './lectures.js';
+import * as A from './ajout.js';
+import { Piece } from './ouverture.js';
+import * as S from './synchro.js';
+import { brancher } from './appareils.js';
+
+const $ = s => document.querySelector(s), ech = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const lire = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, garder = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
+// « donnees.json » n'existe que dans la version d'essai : l'appli installée garde ses livres dans la mémoire de l'appareil.
+const essai = window.ESSAI ? await (await fetch('donnees.json')).json() : null, M = S.M;
+const nomDe = n => !n || n === 'moi' ? ['Ma bibliothèque', ''] : ['La bibliothèque', (/^[aeiouyhàâéèêëîïôûœ]/i.test(n) ? 'd’' : 'de ') + n], NOM = nomDe(essai ? essai.nom : M.etat.nom);
+const CLE = 'biblio-notes', notes = lire(CLE, {}), feuille = $('#feuille');
+let theme = THEMES[lire('biblio-decor', 'chalet')] || THEMES.chalet, finPret; const chezElle = new Piece(NOM);
+chezElle.ouvrir(theme.cle, new Promise(r => finPret = r)).then(() => { $('#seuil').hidden = false; });
+
+const mettre = l => { const w = l.format === 'BD' ? 17 : 13.4, h = Math.min(23.4, w * l.ratio * (l.format === 'BD' ? 0.88 : 1)), p = l.pages || 350; return { statut: 'lu', image: l.couv ? `couv/${l.id}.jpg` : null, dos: null, ...l, w, h, ep: Math.max(1.7, Math.min(4.3, 1.15 + p * 0.0041)), pages: p, pagesSures: l.pagesSures ?? p !== 350, ...notes[l.id] }; };
+const deMemoire = () => Object.entries(M.etat.fiches || {}).filter(([, l]) => l?.titre).map(([id, l]) => { const c = S.couvertures.get(id); return mettre({ ...l, id, ratio: l.ratio || 1.52, fond: l.fond || '#8a3b52', accent: l.accent || '#f0d9a8', auteur: l.auteur || '', image: c?.image || null, dos: c?.dos || null }); });
+await S.pretes; const livres = essai ? [...essai.livres, ...await A.ajoutes()].map(mettre) : deMemoire();
+await Promise.all(['600 20px "Cormorant Garamond"', '500 20px "Cormorant Garamond"', '700 20px "Barlow Condensed"', '500 20px "Barlow Condensed"', '640 20px Fraunces', '600 20px Caveat'].map(f => document.fonts.load(f, 'aé')));
+
+let dedans = false;
+const noter = (l, n) => { Object.assign(l, n); if (!essai) return S.modifier(Object.fromEntries(Object.entries(n).map(([k, v]) => [`fiches/${l.id}/${k}`, v]))); notes[l.id] = { ...notes[l.id], ...n }; garder(CLE, notes); };
+const bib = window.bib = new Etagere($('#scene'), {
+  etat(e, l, cote) {
+    $('#barre').hidden = e !== 'rayon' || !dedans; $('#actions').hidden = e !== 'main' && e !== 'ouvert'; const etroit = innerWidth / innerHeight < 0.95;
+    $('#b-tourner').hidden = e !== 'ouvert' || !etroit; $('#b-tourner').textContent = cote === 'fiche' ? 'Mon avis' : 'Le livre'; $('#b-ouvrir').textContent = e === 'main' ? 'Ouvrir' : 'Écrire';
+  },
+  zone(z, l) { if (z.quoi === 'coeur') { noter(l, { coeurs: l.coeurs === z.n ? z.n - 1 : z.n }); bib.repeindre(); } else ecrire(l); }
+});
+bib.nom = NOM.join(' ').trim(); bib.poser(livres);
+
+function habiller(t) { theme = t; const u = t.ui, s = document.documentElement.style; for (const [k, v] of Object.entries({ fond: u.fond, encre: u.encre, vif: u.vif, 'sur-vif': u.surVif, papier: u.papier, texte: u.texte, trait: u.trait || '#a8506b' })) s.setProperty('--' + k, v); s.colorScheme = u.mode; return bib.decor(t); }
+await habiller(theme); finPret();
+async function entrer() { if (dedans) return; dedans = true; $('#seuil').hidden = true; await chezElle.approcher(); $('#barre').hidden = false; }
+async function sortir() { dedans = false; $('#barre').hidden = true; await chezElle.reculer(); $('#seuil').hidden = false; }
+$('#s-entrer').onclick = entrer; $('#b-piece').onclick = sortir;
+
+const montrer = html => { feuille.innerHTML = html; if (!feuille.open) feuille.showModal(); feuille.scrollTop = 0; };
+feuille.addEventListener('click', e => { if (e.target === feuille) feuille.close(); });
+$('#b-reposer').onclick = () => bib.reposer();
+$('#b-ouvrir').onclick = () => bib.etat === 'main' ? bib.ouvrir() : ecrire(bib.main.userData.l);
+$('#b-tourner').onclick = () => bib.montrer(bib.main.userData.cote === 'fiche' ? 'page' : 'fiche');
+
+function ecrire(l) {
+  montrer(`<h2>${ech(l.titre)}</h2><form><label>Ce que j’en ai pensé<textarea name="avis" rows="4">${ech(l.avis)}</textarea></label><label>Une phrase à garder<input name="citation" value="${ech(l.citation)}"></label>
+  <div class="deux"><label>Ce livre est<select name="statut">${[['envie', 'à lire'], ['cours', 'en cours'], ['lu', 'lu']].map(([v, t]) => `<option value="${v}"${l.statut === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Fini en<input type="month" name="lu" value="${ech(l.lu)}"></label></div><label>Genre<select name="genre">${[...new Set([l.genre || 'À classer', ...A.GENRES])].map(g => `<option>${ech(g)}</option>`).join('')}</select></label>
+  <div class="pied">${essai ? '' : '<button type="button" id="oter">Retirer</button>'}<button type="button" id="annuler">Annuler</button><button class="vif">Garder</button></div></form>`);
+  $('#annuler').onclick = () => feuille.close(); let sur = false; if (!essai) $('#oter').onclick = async e => { if (!sur) { sur = true; e.target.textContent = 'Retirer ce livre ?'; return; } feuille.close(); await bib.reposer(); S.oter(l.id); };
+  feuille.querySelector('form').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), range = f.statut !== l.statut || f.lu !== l.lu; noter(l, f); feuille.close(); bib.repeindre(); if (range) bib.aRefaire = true; };
+}
+// ---- ajouter un livre
+let trouves = [];
+function ajouter() {
+  montrer(`<h2>Ajouter un livre</h2><div class="modes"><button id="a-scan" class="vif"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M12 8v8M16 8v8"/></svg>Scanner</button><button id="a-main">À la main</button></div><div id="a-video" hidden><video playsinline muted></video><p class="note">Vise le code-barres au dos du livre.</p></div>
+  <form id="a-form" role="search"><label>Titre, autrice ou ISBN<input id="a-q" type="search" enterkeyhint="search" autocomplete="off"></label></form><p id="a-etat" class="note" role="status"></p><ul class="liste"></ul>`);
+  const etat = t => $('#a-etat').textContent = t, video = $('#a-video');
+  const lancer = async q => { if (q.trim().length < 2) return; etat('Je cherche…'); feuille.querySelector('ul').innerHTML = ''; try { trouves = await A.chercher(q); if (!$('#a-etat')) return; etat(trouves.length ? `${trouves.length} édition${trouves.length > 1 ? 's' : ''}. Choisis ta couverture.` : 'Je ne trouve pas ce livre. Essaie avec moins de mots, ou ajoute-le à la main.'); feuille.querySelector('ul').innerHTML = trouves.map((l, i) => `<li><button data-i="${i}"><i class="g" style="--c:#8a6a5a"><img src="${ech(l.couverture)}" alt="" loading="lazy" onerror="this.remove()"></i><span><b>${ech(l.titre)}${l.tome ? ' ' + ech(l.tome) : ''}</b><small>${ech([l.auteur, l.editeur, l.annee].filter(Boolean).join(' · '))}</small></span></button></li>`).join(''); } catch { etat('La recherche ne répond pas. Vérifie ta connexion, ou ajoute le livre à la main.'); } };
+  $('#a-form').onsubmit = e => { e.preventDefault(); $('#a-q').blur(); lancer($('#a-q').value); };
+  $('#a-main').onclick = () => { A.arreter(); fiche({ titre: $('#a-q').value, auteur: '' }); };
+  $('#a-scan').onclick = async () => { video.hidden = false; try { await A.scanner(video.querySelector('video'), c => { video.hidden = true; $('#a-q').value = c; navigator.vibrate?.(50); lancer(c); }); } catch { video.hidden = true; etat('La caméra ne s’ouvre pas ici. Tape le numéro sous le code-barres.'); } };
+  feuille.querySelector('ul').onclick = e => { const b = e.target.closest('[data-i]'); if (b) fiche(trouves[b.dataset.i]); };
+}
+function fiche(l) {
+  const mois = new Date().toLocaleDateString('sv').slice(0, 7), g = A.deviner(`${l.titre} ${l.resume || ''}`); let photo = null;
+  montrer(`<h2>${l.ark ? ech(l.titre) : 'Ajouter à la main'}</h2><form><div class="haut"><label class="photo"><i>${l.couverture ? `<img src="${ech(l.couverture)}" alt="" onerror="this.remove()">` : ''}</i><span>${l.couverture ? 'Changer la photo' : 'Photo de la couverture'}</span><input type="file" accept="image/*" name="photo"></label><div>${l.ark ? `<p>${ech(l.auteur)}</p><p class="note">${ech([l.editeur, l.annee, l.pages ? l.pages + ' pages' : ''].filter(Boolean).join(', '))}</p>` : `<label>Titre<input name="titre" required value="${ech(l.titre)}"></label><label>Autrice ou auteur<input name="auteur"></label>`}</div></div>
+  <fieldset class="choix"><legend>Ce livre est</legend>${[['envie', 'À lire'], ['cours', 'En cours'], ['lu', 'Lu']].map(([v, t], i) => `<label><input type="radio" name="statut" value="${v}"${i ? '' : ' checked'}><span>${t}</span></label>`).join('')}</fieldset>
+  <div class="deux"><label>Genre<select name="genre">${A.GENRES.map(x => `<option${x === g ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label id="f-mois" hidden>Fini en<input type="month" name="lu" value="${mois}"></label></div><div class="pied"><button type="button" id="annuler">Retour</button><button class="vif">Ranger sur l’étagère</button></div></form>`);
+  const f = feuille.querySelector('form'); $('#annuler').onclick = ajouter; f.onchange = e => { $('#f-mois').hidden = f.statut.value !== 'lu'; if (e.target.name === 'photo' && e.target.files[0]) { photo = e.target.files[0]; f.querySelector('.photo i').innerHTML = `<img src="${URL.createObjectURL(photo)}" alt="">`; } };
+  f.onsubmit = async e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(f)), teintes = ['#8a3b52', '#35546e', '#6a5a8c', '#a8552f', '#2f6358'], n = { id: 'a' + Date.now().toString(36), titre: d.titre ?? l.titre, auteur: d.auteur ?? l.auteur, tome: l.tome || '', pages: l.pages || 0, pagesSures: !!l.pages, editeur: l.editeur || '', annee: l.annee || '', resume: l.resume || '', format: '', genre: d.genre, statut: d.statut, lu: d.statut === 'lu' ? d.lu : '', couv: 0, ratio: 1.52, fond: teintes[livres.length % 5], accent: '#f0d9a8', image: null, dos: null };
+    f.querySelector('.vif').disabled = true; try { if (photo || l.couverture) Object.assign(n, await A.preparer(photo || l.couverture)); } catch { }
+    if (essai) { try { await A.garderLivre(n); } catch { } livres.push(mettre(n)); bib.poser(livres); } else { const { id, image, dos, couv, ...fiche } = n; await S.ranger(id, fiche, image && { v: Date.now().toString(36), image, dos }); } feuille.close(); await entrer(); if (!essai) await new Promise(r => setTimeout(r, 150)); bib.aller(n.id);
+  };
+}
+$('#b-ajouter').onclick = ajouter; feuille.addEventListener('close', () => A.arreter());
+$('#b-chercher').onclick = () => {
+  const plat = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  montrer('<h2>Trouver un livre</h2><label>Titre ou auteur<input id="q" type="search" autocomplete="off"></label><ul class="liste"></ul>');
+  const ul = feuille.querySelector('ul'), q = $('#q'), maj = () => { const m = plat(q.value).split(/\s+/); ul.innerHTML = livres.filter(l => m.every(x => plat(l.titre + ' ' + l.auteur).includes(x))).sort((a, b) => (b.lu || '').localeCompare(a.lu || '')).map(l => `<li><button data-id="${ech(l.id)}"><i style="--c:${ech(l.fond)};${l.image ? `background-image:url(${ech(l.image)})` : ''}"></i><span><b>${ech(l.titre)}${l.tome ? ' ' + ech(l.tome) : ''}</b><small>${ech(l.auteur)}${l.lu ? ' · ' + enMois(l.lu) : ''}</small></span></button></li>`).join('') || '<li>Aucun livre ne correspond.</li>'; };
+  q.oninput = maj; maj(); ul.onclick = e => { const b = e.target.closest('button'); if (b) { feuille.close(); bib.aller(b.dataset.id); } };
+};
+$('#s-decor').onclick = () => {
+  montrer(`<h2>Changer de décor</h2><div class="decors">${Object.entries(AMBIANCES).map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === theme.cle}"><img src="decors/${k}.jpg" alt=""><b>${t.nom}</b><small>${t.mot}</small></button>`).join('')}</div>`);
+  feuille.querySelector('.decors').onclick = e => { const b = e.target.closest('button'); if (b) { garder('biblio-decor', b.dataset.k); feuille.close(); const t = THEMES[b.dataset.k]; if (dedans) habiller(t); else { $('#seuil').hidden = true; chezElle.entrer(t.cle, 1100).then(() => { $('#seuil').hidden = false; }); habiller(t); } } };
+};
+$('#s-stats').onclick = $('#b-stats').onclick = () => {
+  montrer(lectures(livres)); feuille.onclick = async e => { const b = e.target.closest('[data-an]'), c = e.target.closest('.records [data-id]'); if (b) { const y = feuille.scrollTop; feuille.innerHTML = lectures(livres, b.dataset.an); feuille.scrollTop = y; } if (c) { const id = c.dataset.id; feuille.close(); await entrer(); bib.aller(id); } };
+};
+feuille.addEventListener('close', () => { feuille.onclick = null; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !feuille.open) bib.reposer(); });
+document.documentElement.dataset.pret = 1;
+// dans la pièce : glisser pour regarder autour de soi, toucher pour s'approcher
+{ const o = $('#ouverture'); let p = null; o.addEventListener('pointerdown', e => { p = { x: e.clientX, d: chezElle.t.x, n: 0 }; }); o.addEventListener('pointermove', e => { if (!p || $('#seuil').hidden) return; const dx = e.clientX - p.x, v = chezElle.t.vue(); p.n = Math.max(p.n, Math.abs(dx)); chezElle.t.x = Math.max(0, Math.min(1, p.d - dx / innerWidth * v[2] / Math.max(0.05, 1 - v[2]))); }); o.addEventListener('pointerup', () => { if (p && p.n < 9 && !$('#seuil').hidden) entrer(); p = null; }); o.addEventListener('pointercancel', () => p = null); }
+window.piece = chezElle;
+// ---- la même bibliothèque sur tous les appareils
+if (!essai) {
+  $('#s-appareils').hidden = false; const appareils = brancher({ montrer, fermer: () => feuille.close() }); $('#s-appareils').onclick = appareils.accueil;
+  const forme = L => JSON.stringify(L.map(l => [l.id, l.titre, l.tome, l.statut, l.lu, l.rang, !!l.image]));
+  let avant = forme(livres), attend = 0;
+  S.abonner(q => { if (q === 'statut') return; clearTimeout(attend); attend = setTimeout(() => {
+    const la = new Map(livres.map(l => [l.id, l])), neufs = deMemoire().map(l => { const v = la.get(l.id); if (!v) return l; for (const k of Object.keys(v)) if (!(k in l) && k !== 'tex') delete v[k]; return Object.assign(v, l); }); livres.splice(0, livres.length, ...neufs);
+    const f = forme(livres); bib.source = livres; if (f !== avant) { avant = f; if (bib.etat === 'rayon') bib.poser(livres); else bib.aRefaire = true; } bib.repeindre();
+  }, 60); });
+  S.ouvrir(); $('#seuil').hidden ? new MutationObserver((_, o) => { if (!$('#seuil').hidden) { o.disconnect(); appareils.debut(); } }).observe($('#seuil'), { attributes: true }) : appareils.debut();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+}
