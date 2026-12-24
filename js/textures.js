@@ -124,6 +124,8 @@ const pli = (x, L, H, gauche) => { const g = x.createLinearGradient(gauche ? L :
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const enMois = m => m ? `${MOIS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}` : '';
 
+// les résumés reçus ont parfois des « œ » perdus, des espaces oubliées ou les crédits de la couverture
+const propre = s => s.replace(/\b([cs])Sur(s?)\b/g, '$1œur$2').replace(/\s*Création Studio[\s\S]*$/, '').replace(/([a-zà-ÿA-ZÀ-Ý]{2} ?[.!?…])(?=[A-ZÀ-Ý][a-zà-ÿA-ZÀ-Ý])/g, '$1 ');
 export function pageFiche(l) {
   const L = 900, H = Math.round(L * l.h / l.w), [c, x] = papier(L, H, '#fbf3e3'), m = 84, lg = L - m * 2 - 20; let y = 128;
   x.fillStyle = '#3a2830'; x.textBaseline = 'alphabetic'; let t = 74, li; poser(x, '640 $px Fraunces', t);
@@ -136,7 +138,7 @@ export function pageFiche(l) {
   if (l.mention) { y += 22; x.fillStyle = '#b8863b'; poser(x, '600 $px Caveat', 54); x.fillText(l.mention.replace(/ ?♡/, ''), m, y); coeur(x, m + x.measureText(l.mention.replace(/ ?♡/, '')).width + 34, y - 14, 15, '#c9566f'); y += 34; }
   y += 22; x.fillStyle = '#d9b98a'; x.fillRect(m, y - 18, 110, 3); y += 44;
   x.fillStyle = '#4b3a3a'; const reste = H - y - 90;
-  if (l.resume) { let k = 44, q; do { poser(x, '500 $px "Cormorant Garamond"', k); q = couper(x, l.resume, lg); } while (q.length * k * 1.2 > reste && --k > 33); const n = Math.floor(reste / (k * 1.2)); if (q.length > n) { q = q.slice(0, n); q[n - 1] = q[n - 1].replace(/[\s,;:.]*\S*$/, '…'); } q.forEach(s => { x.fillText(s, m, y); y += k * 1.2; }); }
+  if (l.resume) { let k = 44, q; do { poser(x, '500 $px "Cormorant Garamond"', k); q = couper(x, propre(l.resume), lg); } while (q.length * k * 1.2 > reste && --k > 33); const n = Math.floor(reste / (k * 1.2)); if (q.length > n) { q = q.slice(0, n); q[n - 1] = q[n - 1].replace(/[\s,;:.]*\S*$/, '…'); } q.forEach(s => { x.fillText(s, m, y); y += k * 1.2; }); }
   else { x.fillStyle = '#a08c80'; poser(x, '500 $px "Cormorant Garamond"', 42); x.fillText('Pas encore de résumé.', m, y); }
   pli(x, L, H, true); return c;
 }
