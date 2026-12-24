@@ -40,7 +40,9 @@ async function sortir() { dedans = false; $('#barre').hidden = true; await chezE
 $('#s-entrer').onclick = entrer; $('#b-piece').onclick = sortir;
 
 const montrer = html => { feuille.innerHTML = html; if (!feuille.open) feuille.showModal(); feuille.scrollTop = 0; };
-feuille.addEventListener('click', e => { if (e.target === feuille) feuille.close(); });
+let appui = null; feuille.addEventListener('pointerdown', e => { appui = e.target; });
+feuille.addEventListener('click', e => { if (e.target === feuille && appui === feuille) feuille.close(); appui = null; });
+feuille.addEventListener('close', () => { if (bib.aTailler) setTimeout(() => bib.taille(), 350); });
 $('#b-reposer').onclick = () => bib.reposer();
 $('#b-ouvrir').onclick = () => bib.etat === 'main' ? bib.ouvrir() : ecrire(bib.main.userData.l);
 $('#b-tourner').onclick = () => bib.montrer(bib.main.userData.cote === 'fiche' ? 'page' : 'fiche');
@@ -81,7 +83,7 @@ $('#b-chercher').onclick = () => {
   const plat = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   montrer('<h2>Trouver un livre</h2><label>Titre ou auteur<input id="q" type="search" autocomplete="off"></label><ul class="liste"></ul>');
   const ul = feuille.querySelector('ul'), q = $('#q'), maj = () => { const m = plat(q.value).split(/\s+/); ul.innerHTML = livres.filter(l => m.every(x => plat(l.titre + ' ' + l.auteur).includes(x))).sort((a, b) => (b.lu || '').localeCompare(a.lu || '')).map(l => `<li><button data-id="${ech(l.id)}"><i style="--c:${ech(l.fond)};${l.image ? `background-image:url(${ech(l.image)})` : ''}"></i><span><b>${ech(l.titre)}${l.tome ? ' ' + ech(l.tome) : ''}</b><small>${ech(l.auteur)}${l.lu ? ' · ' + enMois(l.lu) : ''}</small></span></button></li>`).join('') || '<li>Aucun livre ne correspond.</li>'; };
-  q.oninput = maj; maj(); ul.onclick = e => { const b = e.target.closest('button'); if (b) { feuille.close(); bib.aller(b.dataset.id); } };
+  q.focus(); q.oninput = maj; maj(); ul.onclick = e => { const b = e.target.closest('button'); if (b) { feuille.close(); bib.aller(b.dataset.id); } };
 };
 $('#s-decor').onclick = () => {
   montrer(`<h2>Changer de décor</h2><div class="decors">${Object.entries(AMBIANCES).map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === theme.cle}"><img src="decors/${k}.jpg" alt=""><b>${t.nom}</b><small>${t.mot}</small></button>`).join('')}</div>`);

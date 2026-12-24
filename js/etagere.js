@@ -26,7 +26,7 @@ export class Etagere {
   bouge(ombres) { if (ombres) this.r.shadowMap.needsUpdate = true; if (!this.prevu) { this.prevu = true; requestAnimationFrame(this.boucle); } }
   boucle(t) {
     this.prevu = false; const dt = Math.min(0.05, (t - (this.t0 || t)) / 1000 || 0.016); this.t0 = t; let vif = false;
-    for (const w of this.tweens) { w.d ??= t; const k = borne((t - w.d) / w.ms, 0, 1); w.f(w.e(k), k); if (k >= 1) { this.tweens.delete(w); w.ok(); } vif = true; this.r.shadowMap.needsUpdate = true; }
+    for (const w of this.tweens) { w.d ??= t; const k = borne((t - w.d) / w.ms, 0, 1); w.f(w.e(k), k); if (k >= 1) { this.tweens.delete(w); w.ok(); } vif = true; if (k >= 1 || (this.pair = !this.pair)) this.r.shadowMap.needsUpdate = true; }
     if (this.etat === 'rayon' && !this.doigt && Math.abs(this.vy) > 0.4) { this.y += this.vy * dt; this.vy *= Math.exp(-dt * 3.2); vif = true; }
     if (this.etat === 'rayon' && !this.doigt) { const b = borne(this.y, this.yBas, this.yHaut); if (Math.abs(b - this.y) > 0.02) { this.y = mix(this.y, b, 1 - Math.exp(-dt * 11)); this.vy *= 0.7; vif = true; } }
     if (this.etat === 'main' && !this.doigt && (Math.abs(this.rotX) + Math.abs(this.rotY) > 0.002)) { const k = Math.exp(-dt * 6); this.rotX *= k; this.rotY *= k; this.tourne(); vif = true; }
@@ -39,10 +39,11 @@ export class Etagere {
     this.voile.position.y = this.y; for (const g of this.groupes || []) g.visible = Math.abs(g.position.y + 12 - this.y) < this.hVue / 2 + 22;
   }
   taille() {
-    const l = innerWidth, h = innerHeight, a = l / h; this.r.setPixelRatio(Math.min(devicePixelRatio, 2.5)); this.r.setSize(l, h, false); this.cam.aspect = a;
+    if (document.querySelector('dialog[open]')) { this.aTailler = true; return; } this.aTailler = false; // le clavier du téléphone ne doit pas refaire l'étagère
+    const l = innerWidth, h = innerHeight, a = l / h; this.r.setPixelRatio(Math.min(devicePixelRatio, 2)); this.r.setSize(l, h, false); this.cam.aspect = a;
     const W = a > 0.8 ? 62 : 25.4, vue = Math.max(W + 3.4, 60 * a); this.dist = vue / (2 * Math.tan(FOV * Math.PI / 360) * a); this.hVue = vue / a; this.lVue = vue; this.cam.updateProjectionMatrix();
     const d = this.hVue / 2 + 14, s = this.soleil.shadow.camera; Object.assign(s, { left: -W / 2 - 12, right: W / 2 + 12, top: d, bottom: -d, near: 5, far: 190 }); s.updateProjectionMatrix();
-    if (W !== this.W && this.theme) { this.W = W; this.construire(); } else { this.W = W; this.bornes(); } this.bouge(true);
+    if (W !== this.W && this.theme) { this.W = W; if (this.etat === 'rayon') this.construire(); else this.aRefaire = true; } else { this.W = W; this.bornes(); } this.bouge(true);
   }
   bornes() { if (!this.n) return; this.yHaut = HI + 12.5 - this.hVue / 2; this.yBas = Math.min(this.yHaut, -(this.n - 1) * PAS - 13 + this.hVue / 2); }
 
@@ -168,7 +169,7 @@ export class Etagere {
     o.add(droite, feuille); d.ajouts = [droite, feuille]; d.garde = garde; const pos = geo.attributes.position;
     d.plie = k => { const T0 = k * Math.PI * 0.99, c = Math.sin(k * Math.PI) * 1.15; let x = 0, zz = 0, ton = 1; for (let i = 0; i <= N; i++) { if (i) { const a = T0 - c * ((i - 0.5) / N - 0.35); x += Math.cos(a) * lg / N; zz += Math.sin(a) * lg / N; ton = 0.62 + 0.38 * Math.abs(Math.cos(a)); } for (const j of [0, 1]) { const q = i + j * (N + 1); pos.setX(q, x); pos.setZ(q, Math.max(zz, -0.02) + k * 0.05); tons.setXYZ(q, ton, ton, ton); } } pos.needsUpdate = tons.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere(); }; d.plie(0);
     const p0 = o.position.clone(), q0 = o.quaternion.clone(), p1 = this.lieu(d, true), qi = new T.Quaternion(); d.pos = 1; this.ev.etat?.('vole', l);
-    await this.anime(1050, (_, k) => { const a = doux(k); o.position.lerpVectors(p0, p1, a); o.quaternion.slerpQuaternions(q0, qi, a); d.av.rotation.y = -Math.PI * 1.012 * doux(borne(k / 0.72, 0, 1)); d.plie(doux(borne((k - 0.3) / 0.7, 0, 1))); });
+    await this.anime(850, (_, k) => { const a = doux(k); o.position.lerpVectors(p0, p1, a); o.quaternion.slerpQuaternions(q0, qi, a); d.av.rotation.y = -Math.PI * 1.012 * doux(borne(k / 0.72, 0, 1)); d.plie(doux(borne((k - 0.3) / 0.7, 0, 1))); });
     this.etat = 'ouvert'; this.ev.etat?.('ouvert', l, 'page');
   }
   async montrer(cote) { // sur téléphone : glisser de la fiche à la page
@@ -196,9 +197,11 @@ export class Etagere {
     const fin = e => {
       if (!p || e.pointerId !== p.id) return; const q = p; p = null; this.doigt = false; if (performance.now() - q.lt > 90) this.vy = 0; this.vy = borne(this.vy, -260, 260); this.bouge(); const dx = e.clientX - q.x, dy = e.clientY - q.y;
       if (e.type === 'pointercancel') return;
-      if (q.n < 9) return this.clic(e); if (this.etat === 'ouvert' && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { const f = this.main.userData.cote === 'fiche'; dx > 0 ? (f ? 0 : this.montrer('fiche')) : (f ? this.montrer('page') : 0); }
+      if (q.n < 9) { this.tape = performance.now(); return; } if (this.etat === 'ouvert' && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { const f = this.main.userData.cote === 'fiche'; dx > 0 ? (f ? 0 : this.montrer('fiche')) : (f ? this.montrer('page') : 0); }
       else if (this.etat !== 'rayon' && dy > 130 && Math.abs(dy) > Math.abs(dx) * 1.6) this.reposer();
     };
+    // On agit au « click », pas avant : sinon la fin du toucher tombe sur le panneau qui vient de s'ouvrir, et le referme.
+    c.addEventListener('click', e => { if (performance.now() - (this.tape || -1e9) < 700) { this.tape = 0; this.clic(e); } });
     c.addEventListener('pointerup', fin); c.addEventListener('pointercancel', fin); c.addEventListener('wheel', e => { if (this.etat === 'rayon') { this.vy = borne(this.vy - e.deltaY * 0.9, -260, 260); this.bouge(); } }, { passive: true });
   }
   clic(e) {
