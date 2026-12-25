@@ -5,13 +5,21 @@ float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float chaud(vec3 k){return smoothstep(.5,.95,dot(k,vec3(.4,.45,.15)))*smoothstep(.12,.42,k.r-k.b);}
 float dans(vec4 r,vec2 u,float d){vec2 q=smoothstep(r.xy-d,r.xy+d,u)*(1.-smoothstep(r.zw-d,r.zw+d,u));return q.x*q.y;}
+// le foyer peint reste fixe : seules les flammes, dessinées ici, montent et dansent derrière les bûches (b : masque)
+vec3 flammes(vec3 k,vec2 u){
+ vec2 p=vec2((u.x-feu.x)/feu.z,(feu.y-u.y)/feu.w); if(p.y<-1.2||p.y>1.9||abs(p.x)>1.7)return k;
+ float y=max(p.y,0.),l=y*feu.w*ec.y/(feu.z*ec.x),x=p.x+(n(vec2(p.x*1.4+4.,l*.9-t*1.7))-.5)*.75*y+(n(vec2(p.x*4.,l*2.4-t*3.4))-.5)*.22*y;
+ float e=pow(max(0.,1.-x*x),.8)*(.34+.95*n(vec2(x*2.9+sin(t*.31)*.6,t*.85))*(.7+.3*n(vec2(t*1.9,x*2.)))),j=n(vec2(x*4.4,l*1.7-t*3.6))*.62+n(vec2(x*9.,l*3.4-t*5.4))*.38;
+ float i=(e*1.12-y-(j-.5)*.75*smoothstep(.02,.5,y))/(.2+.5*e),a=smoothstep(0.,.42,i)*smoothstep(-.24,-.04,p.y);
+ vec3 q=mix(vec3(.93,.3,.04),vec3(1.,.62,.16),smoothstep(.08,.5,i));q=mix(q,vec3(1.,.93,.72),smoothstep(.42,1.05,i));
+ float g=exp(-dot(p*vec2(1.,.9)-vec2(0.,.3),p*vec2(1.,.9)-vec2(0.,.3))*2.6)*(.8+.4*n(vec2(t*2.3,1.)));
+ return mix(k+vec3(.42,.17,.03)*g*.55,q,a*.96*texture(b,u).r);}
 void main(){
- vec2 u=vue.xy+c*vue.zw; float f=dans(feu,u,.02);
- u+=f*.0055*vec2(n(vec2(u.x*46.,u.y*30.+t*3.2))-.5,n(vec2(u.x*40.+9.,u.y*26.+t*3.8))-.5)*2.;
+ vec2 u=vue.xy+c*vue.zw; vec2 fo=(u-feu.xy)*vec2(1.,ec.y/ec.x)/max(feu.z,1e-4); float f=feu.z>0.?exp(-dot(fo,fo)*.09):0.;
  vec3 k=mix(texture(a,u).rgb,texture(b,u).rgb,m), g=mix(textureLod(a,u,5.5).rgb,textureLod(b,u,5.5).rgb,m);
  float v=n(u*vec2(5.,7.)+vec2(t*.9,t*2.1))*.6+n(u*vec2(9.,6.)-vec2(t*2.3,t*5.1))*.4-.5; if(haut>.5)v=0.;
  float v2=n(vec2(t*1.7,3.))+n(vec2(t*4.7,8.))*.5-.75;
- k*=1.+chaud(k)*v*.38+f*v2*.35; k+=g*smoothstep(.05,.4,g.r-g.b)*(.1+v2*.2);
+ k*=1.+chaud(k)*v*.38*(1.-f)+f*v2*.2; if(feu.z>0.)k=flammes(k,u); k+=g*smoothstep(.05,.4,g.r-g.b)*(.1+v2*.2);
  float w=dans(fen,u,.004)*smoothstep(.16,.34,dot(k,vec3(.33))); if(genre>1.1&&genre<1.4)w*=smoothstep(.0,.08,k.b-k.r);
  if(genre>.5&&w>0.){vec2 p=u*vec2(1.,ec.y/ec.x);float q=0.;
   for(float i=0.;i<4.;i++){float e=26.+i*17.;vec2 o=p*e;
@@ -64,7 +72,7 @@ export class Tableau {
   dessiner(t) {
     if (!this.ia) return; if (this.calme) t = 3; const g = this.g, c = this.c, k = Math.min(devicePixelRatio || 1, 2), W = Math.round(c.clientWidth * k), H = Math.round(c.clientHeight * k); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } g.viewport(0, 0, W, H);
     const s = this.scene, v = this.vue(t), f = this.fond.u; g.disable(g.BLEND); g.useProgram(this.fond.p); g.bindVertexArray(this.carre); g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, this.ib.t); g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, this.ia.t);
-    g.uniform1i(f.a, 0); g.uniform1i(f.b, 1); g.uniform4f(f.r, 0, 0, 1, 1); g.uniform4f(f.vue, ...v); g.uniform4f(f.fen, ...(s.fen || [2, 2, 3, 3])); g.uniform4f(f.feu, ...(s.feu || [2, 2, 3, 3])); g.uniform2f(f.ec, this.ia.l, this.ia.h); g.uniform1f(f.t, t); g.uniform1f(f.m, this.melange); g.uniform1f(f.z, this.lum); g.uniform1f(f.genre, { neige: 1, nuit: 1.25, pluie: 2, feuilles: 3 }[s.genre] || 0); g.uniform1f(f.ombre, s.ombre ?? 1); g.uniform1f(f.haut, s.source ? 1 : 0); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+    g.uniform1i(f.a, 0); g.uniform1i(f.b, 1); g.uniform4f(f.r, 0, 0, 1, 1); g.uniform4f(f.vue, ...v); g.uniform4f(f.fen, ...(s.fen || [2, 2, 3, 3])); g.uniform4f(f.feu, ...(s.feu || [0, 0, 0, 0])); g.uniform2f(f.ec, this.ia.l, this.ia.h); g.uniform1f(f.t, t); g.uniform1f(f.m, this.melange); g.uniform1f(f.z, this.lum); g.uniform1f(f.genre, { neige: 1, nuit: 1.25, pluie: 2, feuilles: 3 }[s.genre] || 0); g.uniform1f(f.ombre, s.ombre ?? 1); g.uniform1f(f.haut, s.source ? 1 : 0); g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
     g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE); const p = this.points.u; g.useProgram(this.points.p); g.bindVertexArray(this.nuee); g.uniform1f(p.t, t); g.uniform1f(p.px, k); g.uniform1f(p.force, (s.force ?? 0.4) * this.lum); g.uniform4f(p.vue, ...v); g.uniform4f(p.source, ...(s.source || [0, 0, 0, 0])); g.drawArrays(g.POINTS, 0, s.source ? 90 : 50);
     if (this.titre) { const o = this.texte.u, l = Math.min(0.92 * W, 640 * k, H * 0.62), h = l * this.titre.ratio; g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.useProgram(this.texte.p); g.bindVertexArray(this.carre); g.bindTexture(g.TEXTURE_2D, this.titre.t); g.uniform1i(o.a, 0); g.uniform1f(o.o, this.titre.o * this.lum); g.uniform4f(o.r, (W - l) / 2 / W, this.titre.y - (1 - this.titre.o) * 0.012, l / W, h / H); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); }
   }

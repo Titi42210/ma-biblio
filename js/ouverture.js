@@ -5,7 +5,7 @@ import { AMBIANCES } from './ambiances.js';
 const DUREE = 5200, $ = s => document.querySelector(s), attendre = ms => new Promise(r => setTimeout(r, ms));
 export class Piece {
   constructor(nom) { this.nom = nom; this.o = $('#ouverture'); this.t = new Tableau(this.o.querySelector('canvas')); }
-  scene(k) { const a = AMBIANCES[k]; return { ...a, a: `ambiances/${k}.webp` }; }
+  scene(k) { const a = AMBIANCES[k]; return { ...a, a: `ambiances/${k}.webp`, b: a.feu && `ambiances/${k}_feu.webp` }; }
   peindreTitre() {
     const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 1200; c.height = 470; x.textAlign = 'center'; x.shadowColor = 'rgba(12,4,8,.85)'; x.shadowBlur = 34; x.fillStyle = '#fff4dd';
     x.font = '600 148px "Cormorant Garamond"'; x.fillText(this.nom[0], 600, this.nom[1] ? 190 : 270); x.font = '600 168px Caveat'; const g = x.createLinearGradient(0, 240, 0, 400); g.addColorStop(0, '#ffe7ae'); g.addColorStop(1, '#e9a95a'); x.fillStyle = g; x.fillText(this.nom[1], 600, 360);
