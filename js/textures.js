@@ -150,7 +150,7 @@ export function pageCarnet(l, theme) {
   const main = '600 $px Caveat', bleu = '#2b3a8f';
   x.fillStyle = theme.encre; poser(x, main, 82); x.fillText('Mon avis', m, 116);
   x.fillStyle = '#7b6660'; poser(x, '500 $px "Cormorant Garamond"', 38);
-  x.fillText(l.statut === 'envie' ? 'Dans ma pile à lire' : l.statut === 'cours' ? 'En cours de lecture' + (l.avance ? `, déjà ${l.avance} %` : '') : l.lu ? 'Lu en ' + enMois(l.lu) : 'Déjà lu', m, 172);
+  let etat = (l.statut === 'envie' ? 'Dans ma pile à lire' : l.statut === 'cours' ? 'En cours de lecture' + (l.avance ? `, déjà ${l.avance} %` : '') : l.lu ? 'Lu en ' + enMois(l.lu) : 'Déjà lu') + (l.prete ? `, prêté à ${l.prete}` : ''); while (x.measureText(etat).width > d - m) etat = etat.replace(/.…?$/, '…'); x.fillText(etat, m, 172);
   zones.push({ x0: 40, x1: L, y0: 130, y1: 190, quoi: 'ecrire' });
   for (let i = 0; i < 5; i++) { coeur(x, m + 34 + i * 92, 262, 33, i < (l.coeurs || 0) ? '#e0486b' : '#c98797', i < (l.coeurs || 0)); zones.push({ x0: m - 12 + i * 92, x1: m + 80 + i * 92, y0: 205, y1: 316, quoi: 'coeur', n: i + 1 }); }
   let y = 354 + 62 - 10; const lg = d - m, bas = H - 56; let k = 58; const pas = 62;

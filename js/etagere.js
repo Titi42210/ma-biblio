@@ -83,8 +83,9 @@ export class Etagere {
     const S = [], tri = (a, b) => (b.lu || '').localeCompare(a.lu || '') || b.id.localeCompare(a.id), reste = [...this.source].sort(tri);
     const vedette = reste.find(l => l.statut === 'cours') || reste.find(l => l.statut !== 'envie'); if (vedette) reste.splice(reste.indexOf(vedette), 1);
     S.push({ nom: vedette?.statut === 'cours' ? 'En ce moment' : 'Ma dernière lecture', vedette, livres: [] });
+    const suite = reste.filter(l => l.statut === 'cours'); if (suite.length) S.push({ nom: 'Aussi commencés', livres: suite });
     const pile = { nom: 'Ma pile à lire', livres: reste.filter(l => l.statut === 'envie').sort((p, q) => (p.rang || 0) - (q.rang || 0)), vide: true }; if (pile.livres.length) S.push(pile);
-    const lus = reste.filter(l => l.statut !== 'envie'), ans = [...new Set(lus.map(l => (l.lu || '').slice(0, 4)))].sort().reverse();
+    const lus = reste.filter(l => l.statut === 'lu'), ans = [...new Set(lus.map(l => (l.lu || '').slice(0, 4)))].sort().reverse();
     for (const a of ans) { const q = lus.filter(l => (l.lu || '').slice(0, 4) === a), tot = q.length + (vedette?.lu?.slice(0, 4) === a && vedette.statut !== 'cours' ? 1 : 0); S.push({ nom: a ? `${a} · ${tot} livre${tot > 1 ? 's' : ''}` : 'Déjà lus', livres: q }); }
     if (!pile.livres.length) S.push(pile);
     const R = [];
