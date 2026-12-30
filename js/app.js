@@ -29,11 +29,12 @@ await Promise.all(['600 20px "Cormorant Garamond"', '500 20px "Cormorant Garamon
 
 let soir = false, conte = false, dedans = false, trajet = Promise.resolve(), recul = null, sousEcran = false, suivre = () => { };
 const noter = (l, n) => { Object.assign(l, n); if (!essai) return S.modifier(Object.fromEntries(Object.entries(n).map(([k, v]) => [`fiches/${l.id}/${k}`, v]))); notes[l.id] = { ...notes[l.id], ...n }; garder(CLE, notes); };
+const libelle = l => soir && l?.statut === 'envie' ? 'Je le lis !' : l?.statut === 'cours' ? 'Je l’ai fini !' : 'Écrire', ceMois = () => new Date().toLocaleDateString('sv').slice(0, 7);
 const bib = window.bib = new Etagere($('#scene'), {
   etat(e, l, cote) {
     suivre();
     $('#barre').hidden = e !== 'rayon' || !dedans; $('#actions').hidden = e !== 'main' && e !== 'ouvert'; const etroit = innerWidth / innerHeight < 0.95;
-    if (e === 'rayon') soir = false; $('#b-autre').hidden = !soir || e !== 'main'; $('#b-tourner').hidden = e !== 'ouvert' || !etroit; $('#b-tourner').textContent = cote === 'fiche' ? 'Mon avis' : 'Le livre'; $('#b-ouvrir').textContent = e === 'main' ? 'Ouvrir' : soir && l?.statut === 'envie' ? 'Je le lis !' : 'Écrire';
+    if (e === 'rayon') soir = false; $('#b-autre').hidden = !soir || e !== 'main'; $('#b-tourner').hidden = e !== 'ouvert' || !etroit; $('#b-tourner').textContent = cote === 'fiche' ? 'Mon avis' : 'Le livre'; $('#b-ouvrir').textContent = e === 'main' ? 'Ouvrir' : libelle(l);
   },
   zone(z, l) { if (z.quoi === 'coeur') { noter(l, { coeurs: l.coeurs === z.n ? z.n - 1 : z.n }); bib.repeindre(); } else ecrire(l); }
 });
@@ -54,7 +55,7 @@ let appui = null; feuille.addEventListener('pointerdown', e => { appui = e.targe
 feuille.addEventListener('click', e => { if (e.target === feuille && appui === feuille) feuille.close(); appui = null; });
 feuille.addEventListener('close', () => { suivre(); if (bib.aTailler) setTimeout(() => bib.taille(), 350); });
 $('#b-reposer').onclick = () => bib.reposer();
-$('#b-ouvrir').onclick = () => bib.etat === 'main' ? bib.ouvrir() : soir && bib.main.userData.l.statut === 'envie' ? commencer(bib.main.userData.l) : ecrire(bib.main.userData.l);
+$('#b-ouvrir').onclick = () => { if (bib.etat === 'main') return bib.ouvrir(); const l = bib.main.userData.l; soir && l.statut === 'envie' ? commencer(l) : l.statut === 'cours' ? finir(l) : ecrire(l); };
 $('#b-tourner').onclick = () => bib.montrer(bib.main.userData.cote === 'fiche' ? 'page' : 'fiche');
 
 function ecrire(l) {
@@ -62,8 +63,10 @@ function ecrire(l) {
   <div class="deux"><label>Ce livre est<select name="statut">${[['envie', 'à lire'], ['cours', 'en cours'], ['lu', 'lu']].map(([v, t]) => `<option value="${v}"${l.statut === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Fini en<input type="month" name="lu" value="${ech(l.lu)}"></label></div><label>Genre<select name="genre">${[...new Set([l.genre || 'À classer', ...A.GENRES])].map(g => `<option>${ech(g)}</option>`).join('')}</select></label>
   <label>Prêté à<input name="prete" autocomplete="off" placeholder="Il est à la maison" value="${ech(l.prete)}"></label><div class="pied">${essai ? '' : '<button type="button" id="oter">Retirer</button>'}<button type="button" id="annuler">Annuler</button><button class="vif">Garder</button></div></form>`, () => { const f = feuille.querySelector('form'); new URLSearchParams(new FormData(f)).toString() === depart ? feuille.close() : f.requestSubmit(); }); // la flèche retour garde ce qu'elle vient d'écrire
   const depart = new URLSearchParams(new FormData(feuille.querySelector('form'))).toString();
+  // un livre lu se range dans l'année de sa fin : le mois se remplit tout seul, et reste modifiable
+  const F = feuille.querySelector('form'); F.statut.onchange = () => { F.lu.value = F.statut.value === 'lu' ? F.lu.value || l.lu || ceMois() : ''; }; F.lu.onchange = () => { if (F.lu.value) F.statut.value = 'lu'; };
   $('#annuler').onclick = () => feuille.close(); let sur = false; if (!essai) $('#oter').onclick = async e => { if (!sur) { sur = true; e.target.textContent = 'Retirer ce livre ?'; return; } feuille.close(); await bib.reposer(); S.oter(l.id); };
-  feuille.querySelector('form').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), range = f.statut !== l.statut || f.lu !== l.lu, p = X.preter(l, f.prete); delete f.prete; noter(l, { ...f, ...p }); feuille.close(); bib.repeindre(); if (range) bib.aRefaire = true; };
+  feuille.querySelector('form').onsubmit = e => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), range = f.statut !== l.statut || f.lu !== l.lu, p = X.preter(l, f.prete); delete f.prete; noter(l, { ...f, ...p }); feuille.close(); bib.repeindre(); if (bib.etat === 'ouvert') $('#b-ouvrir').textContent = libelle(l); if (range) bib.aRefaire = true; };
 }
 // ---- ajouter un livre
 let trouves = [], voulu = 'envie';
@@ -126,7 +129,8 @@ async function ceSoir() {
 }
 $('#s-soir').onclick = ceSoir;
 let change = false; $('#b-autre').onclick = async () => { if (change || bib.etat !== 'main') return; change = true; try { const id = X.tirer(livres); if (id && id !== bib.main.userData.l.id) { await bib.reposer(); soir = true; await bib.aller(id); } } finally { change = false; } };
-function commencer(l) { noter(l, { statut: 'cours', lu: '' }); bib.aRefaire = true; soir = false; bib.repeindre(); $('#b-ouvrir').textContent = 'Écrire'; navigator.vibrate?.(20); if (bib.main.userData.cote === 'fiche') bib.montrer('page'); }
+function passer(l, n) { noter(l, n); bib.aRefaire = true; soir = false; bib.repeindre(); $('#b-ouvrir').textContent = libelle(l); navigator.vibrate?.(20); if (bib.main.userData.cote === 'fiche') bib.montrer('page'); }
+const commencer = l => passer(l, { statut: 'cours', lu: '' }), finir = l => passer(l, { statut: 'lu', lu: ceMois() });
 function mesEnvies() {
   montrer(X.htmlEnvies(X.envies(livres)), trouver, true); $('#e-ajouter').onclick = () => ajouter('souhait'); if ($('#e-envoyer')) $('#e-envoyer').onclick = async () => { const m = await X.envoyer(X.envies(livres)); if (m && $('#e-etat')) $('#e-etat').textContent = m; };
   let sur = null; feuille.querySelector('ul')?.addEventListener('click', async e => {
