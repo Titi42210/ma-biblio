@@ -81,12 +81,12 @@ export class Etagere {
   poser(livres) { this.source = livres; if (this.theme && this.W) this.construire(); }
   ranger() {
     const S = [], tri = (a, b) => (b.lu || '').localeCompare(a.lu || '') || b.id.localeCompare(a.id), reste = [...this.source].sort(tri);
-    const vedette = reste.find(l => l.statut === 'cours') || reste.find(l => l.statut !== 'envie'); if (vedette) reste.splice(reste.indexOf(vedette), 1);
-    S.push({ nom: vedette?.statut === 'cours' ? 'En ce moment' : 'Ma dernière lecture', vedette, livres: [] });
+    const vedette = reste.find(l => l.statut === 'cours'); if (vedette) reste.splice(reste.indexOf(vedette), 1);
+    if (vedette) S.push({ nom: 'En ce moment', vedette, livres: [] }); // un livre fini rejoint tout de suite le rayon de son année
     const suite = reste.filter(l => l.statut === 'cours'); if (suite.length) S.push({ nom: 'Aussi commencés', livres: suite });
     const pile = { nom: 'Ma pile à lire', livres: reste.filter(l => l.statut === 'envie').sort((p, q) => (p.rang || 0) - (q.rang || 0)), vide: true }; if (pile.livres.length) S.push(pile);
-    const lus = reste.filter(l => l.statut === 'lu'), ans = [...new Set(lus.map(l => (l.lu || '').slice(0, 4)))].sort().reverse();
-    for (const a of ans) { const q = lus.filter(l => (l.lu || '').slice(0, 4) === a), tot = q.length + (vedette?.lu?.slice(0, 4) === a && vedette.statut !== 'cours' ? 1 : 0); S.push({ nom: a ? `${a} · ${tot} livre${tot > 1 ? 's' : ''}` : 'Déjà lus', livres: q }); }
+    const lus = reste.filter(l => l.statut === 'lu'), ans = [...new Set(lus.map(l => (l.lu || '').slice(0, 4)))].sort((a, b) => !a ? -1 : !b ? 1 : b - a); // sans date : en premier, pour qu'on pense à la mettre
+    for (const a of ans) { const q = lus.filter(l => (l.lu || '').slice(0, 4) === a), tot = q.length; S.push({ nom: a ? `${a} · ${tot} livre${tot > 1 ? 's' : ''}` : 'Lus, année à préciser', livres: q }); }
     if (!pile.livres.length) S.push(pile);
     const R = [];
     for (const s of S) { let r = { nom: s.nom, vedette: s.vedette, vide: s.vide && !s.livres.length, items: [] }, x = 0; R.push(r); for (const l of s.livres) { const e = l.ep + 0.09; if (x + e > NICHE - 1.2) { r.plein = x; R.push(r = { items: [] }); x = 0; } r.items.push({ l, x }); x += e; r.plein = x; } }
